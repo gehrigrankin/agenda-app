@@ -1348,7 +1348,7 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: "recurring_update",
     description:
-      "Rewrite a rule's title and schedule. The whole schedule is replaced, so send every field the new frequency needs, not just the ones that changed. The anchor moves to `anchorDate` (today by default) and the occurrence cursor resets with it, so the next occurrence follows purely from the new schedule; already-created occurrence tasks stay where they are. To stop a rule temporarily rather than reshape it, use recurring_set_paused.",
+      "Rewrite a rule's title and schedule. The whole schedule is replaced, so send every field the new frequency needs, not just the ones that changed. The anchor moves to `anchorDate` (today by default). Existing occurrence tasks stay; a save does not create a second task for a day that already has one. To stop a rule temporarily rather than reshape it, use recurring_set_paused.",
     inputSchema: OBJ(
       {
         id: S("The rule's id, from recurring_list."),

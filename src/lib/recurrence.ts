@@ -118,6 +118,21 @@ export function nextOccurrence(
 }
 
 /**
+ * True when `due` already has a materialized task row, so the materializer
+ * must not insert another. Title/schedule saves used to clear lastDate,
+ * which made dueOccurrence return today again and duplicated the day's task.
+ */
+export function occurrenceAlreadyMaterialized(
+  due: string,
+  existingDueDates: Iterable<string>,
+): boolean {
+  for (const date of existingDueDates) {
+    if (date === due) return true;
+  }
+  return false;
+}
+
+/**
  * The most recent occurrence due on or before `todayStr` that is strictly
  * after `lastDate` (the last one already materialized) — or null when nothing
  * new is due. Skipping the backlog is deliberate: a rule that was unreachable

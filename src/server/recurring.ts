@@ -8,6 +8,7 @@ import {
   dueOccurrence,
   habitDueOccurrence,
   nextOccurrence,
+  occurrenceAlreadyMaterialized,
   type RecurrenceSpec,
 } from "@/lib/recurrence";
 
@@ -140,9 +141,11 @@ export async function createRecurringTask(
 }
 
 /**
- * Reschedule a rule. The anchor moves to the client's local day and the
- * occurrence cursor resets with it, so the next occurrence is computed purely
- * from the new schedule (yesterday's materialized task, if any, stays).
+ * Update a rule's title and schedule. The anchor moves to the client's local
+ * day so a changed cadence counts from today. lastDate stays — clearing it
+ * made dueOccurrence return today again and inserted a second task for a day
+ * that already had an occurrence (the leftover #124 cleaned up for habits).
+ * Yesterday's materialized task, if any, stays.
  */
 export async function updateRecurringTask(
   ownerId: string,
@@ -157,7 +160,6 @@ export async function updateRecurringTask(
     .set({
       title: sanitizeTitle(title),
       anchorDate,
-      lastDate: null,
       updatedAt: new Date(),
       ...specColumns(spec),
     })
@@ -238,10 +240,28 @@ export async function materializeDueOccurrences(
       .returning({ id: recurringTasks.id });
     if (claimed.length === 0) continue;
 
+    const dueAt = new Date(`${due}T00:00:00.000Z`);
+    // lastDate is the usual insert-once lock, but a save that cleared it
+    // (or a crash after claim) can point dueOccurrence at a day that
+    // already has a row. Never insert a second copy.
+    const existing = await db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(
+        and(
+          eq(tasks.ownerId, ownerId),
+          eq(tasks.recurringTaskId, rule.id),
+          eq(tasks.dueAt, dueAt),
+        ),
+      )
+      .limit(1);
+    if (occurrenceAlreadyMaterialized(due, existing.length > 0 ? [due] : []))
+      continue;
+
     await db.insert(tasks).values({
       ownerId,
       title: rule.title,
-      dueAt: new Date(`${due}T00:00:00.000Z`),
+      dueAt,
       remindAtLocal: rule.remindAt,
       recurringTaskId: rule.id,
     });

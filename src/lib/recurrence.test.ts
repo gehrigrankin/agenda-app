@@ -6,6 +6,7 @@ import {
   formatTimeShort,
   habitDueOccurrence,
   nextOccurrence,
+  occurrenceAlreadyMaterialized,
   parseRecurrenceInput,
   recurrenceChipLabel,
   toInputPhrase,
@@ -295,6 +296,15 @@ describe("dueOccurrence", () => {
     ).toBeNull();
   });
 
+  it("rematerializes today if lastDate is cleared after today's claim", () => {
+    // updateRecurringTask used to set lastDate: null on every save (title
+    // included). dueOccurrence then returns today again; inserting would
+    // duplicate the already-created occurrence (#124 leftover).
+    expect(dueOccurrence(daily, "2026-07-07", null, "2026-07-07")).toBe(
+      "2026-07-07",
+    );
+  });
+
   it("returns todayStr for a daily rule dormant for 500+ days (regression)", () => {
     // 2025-02-01 → 2026-07-07 is 521 days; the fast-forward must not walk
     // day-by-day and return a stale date after hitting the iteration cap.
@@ -348,6 +358,24 @@ describe("dueOccurrence", () => {
     expect(dueOccurrence(day15, "2026-01-01", "2026-05-15", "2026-07-07")).toBe(
       "2026-06-15",
     );
+  });
+});
+
+describe("occurrenceAlreadyMaterialized", () => {
+  it("blocks a second insert for a due day that already has a row", () => {
+    expect(
+      occurrenceAlreadyMaterialized("2026-07-07", ["2026-07-07"]),
+    ).toBe(true);
+    expect(
+      occurrenceAlreadyMaterialized("2026-07-07", new Set(["2026-07-07"])),
+    ).toBe(true);
+  });
+
+  it("allows an insert when that due day has no occurrence yet", () => {
+    expect(occurrenceAlreadyMaterialized("2026-07-07", ["2026-07-06"])).toBe(
+      false,
+    );
+    expect(occurrenceAlreadyMaterialized("2026-07-07", [])).toBe(false);
   });
 });
 
