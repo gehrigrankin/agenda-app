@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { habitStateForDay, type HabitScheduleForDay } from "./habit-day";
+import {
+  habitListWritesOccurrences,
+  habitStateForDay,
+  type HabitScheduleForDay,
+} from "./habit-day";
 
 const mondayFriday: HabitScheduleForDay = {
   paused: false,
@@ -15,6 +19,14 @@ const mondayFriday: HabitScheduleForDay = {
     remindAt: "08:00",
   },
 };
+
+describe("habitListWritesOccurrences", () => {
+  it("only writes when the requested day is the live local today", () => {
+    expect(habitListWritesOccurrences("2026-11-30", "2026-11-30")).toBe(true);
+    expect(habitListWritesOccurrences("2026-12-01", "2026-11-30")).toBe(false);
+    expect(habitListWritesOccurrences("2026-11-29", "2026-11-30")).toBe(false);
+  });
+});
 
 describe("habitStateForDay", () => {
   it("reports completed and missed scheduled past days", () => {

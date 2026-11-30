@@ -1,8 +1,10 @@
 "use server";
 
+import { habitListWritesOccurrences } from "@/lib/habit-day";
 import {
   listHabitsForDay,
   logHabitToday,
+  previewHabitsForDay,
   setRecurringHabit,
   createScheduledHabit,
   updateScheduledHabit,
@@ -25,9 +27,23 @@ const DATE_STR_RE = /^\d{4}-\d{2}-\d{2}$/;
 export async function listHabitsForDayAction(
   dateStr: string,
   includePaused = false,
+  liveToday?: string,
 ): Promise<HabitForDay[]> {
   const userId = await requireOwnerId();
   if (!DATE_STR_RE.test(dateStr)) throw new Error("Invalid date");
+  if (liveToday !== undefined && !DATE_STR_RE.test(liveToday)) {
+    throw new Error("Invalid date");
+  }
+  // The daily-note strip passes the viewed day AND the client's live today.
+  // listHabitsForDay treats its date as "today" for sweep/materialize, so a
+  // flip to tomorrow would delete today's open check-in. HabitsPage and the
+  // Today agenda omit liveToday because they already pass the live day.
+  if (
+    liveToday !== undefined &&
+    !habitListWritesOccurrences(dateStr, liveToday)
+  ) {
+    return previewHabitsForDay(userId, dateStr, includePaused === true);
+  }
   return listHabitsForDay(userId, dateStr, includePaused === true);
 }
 

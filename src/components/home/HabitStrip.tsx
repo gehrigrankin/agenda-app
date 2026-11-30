@@ -7,6 +7,7 @@ import {
   listHabitsForDayAction,
   logHabitAction,
 } from "@/app/app/habits/actions";
+import { localDateString } from "@/lib/dates";
 import type { HabitDot, HabitForDay } from "@/server/habits";
 import { formatTimeShort } from "@/lib/recurrence";
 
@@ -135,7 +136,7 @@ export function HabitStrip({
 
   useEffect(() => {
     let cancelled = false;
-    listHabitsForDayAction(dateStr)
+    listHabitsForDayAction(dateStr, false, localDateString())
       .then((rows) => {
         if (!cancelled) setHabits(rows);
       })
