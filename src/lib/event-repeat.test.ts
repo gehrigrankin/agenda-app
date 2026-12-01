@@ -6,6 +6,7 @@ import {
   occurrenceStarts,
   parseOccurrenceId,
   repeatLabel,
+  repeatRuleChanged,
   repeatsOn,
 } from "./event-repeat";
 
@@ -97,5 +98,18 @@ describe("isEventRepeat", () => {
     expect(isEventRepeat("weekly")).toBe(true);
     expect(isEventRepeat("hourly")).toBe(false);
     expect(isEventRepeat(null)).toBe(false);
+  });
+});
+
+describe("repeatRuleChanged", () => {
+  it("is false when the picker re-sends the current rule", () => {
+    expect(repeatRuleChanged("weekly", "weekly")).toBe(false);
+    expect(repeatRuleChanged(null, null)).toBe(false);
+  });
+
+  it("is true when the rule actually changes, including stopping", () => {
+    expect(repeatRuleChanged("weekly", "daily")).toBe(true);
+    expect(repeatRuleChanged("weekly", null)).toBe(true);
+    expect(repeatRuleChanged(null, "weekly")).toBe(true);
   });
 });

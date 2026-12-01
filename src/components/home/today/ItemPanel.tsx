@@ -18,6 +18,7 @@ import {
   REPEAT_CHIP,
   parseOccurrenceId,
   repeatLabel,
+  repeatRuleChanged,
   type EventRepeat,
 } from "@/lib/event-repeat";
 import { nextSubjectColor } from "@/lib/subjects";
@@ -833,7 +834,9 @@ function RepeatPicker({
               key={r ?? "never"}
               type="button"
               aria-pressed={selected}
-              onClick={() => onPick(r)}
+              onClick={() => {
+                if (repeatRuleChanged(value, r)) onPick(r);
+              }}
               className={`flex h-9 items-center rounded-[0.625rem] px-2.5 text-[0.875rem] font-medium leading-none ${
                 selected ? "bg-white/8 text-ink-100" : "text-ink-400 hover:bg-white/4"
               }`}

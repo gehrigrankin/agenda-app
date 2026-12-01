@@ -9,6 +9,7 @@ import {
   occurrenceId,
   occurrenceStarts,
   parseOccurrenceId,
+  repeatRuleChanged,
   type EventRepeat,
 } from "@/lib/event-repeat";
 
@@ -308,7 +309,10 @@ export async function updateEvent(
     }
     set.repeat = patch.repeat;
     // A new rule starts clean: old skipped days belonged to the old pattern.
-    set.skipDates = null;
+    // Re-sending the same rule (tapping the selected chip) must leave them.
+    if (repeatRuleChanged(current.repeat, patch.repeat)) {
+      set.skipDates = null;
+    }
     if (patch.repeat === null) set.repeatUntil = null;
   }
   if (patch.repeatUntil !== undefined) {

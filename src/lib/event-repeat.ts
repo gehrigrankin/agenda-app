@@ -34,6 +34,18 @@ export function isEventRepeat(v: unknown): v is EventRepeat {
   return typeof v === "string" && (EVENT_REPEATS as readonly string[]).includes(v);
 }
 
+/**
+ * Skip dates belong to the current rule. Re-applying the same rule (Today's
+ * RepeatPicker fires on every chip click, including the already-selected one)
+ * must not undelete "this one" exceptions. A different rule starts clean.
+ */
+export function repeatRuleChanged(
+  current: EventRepeat | null,
+  next: EventRepeat | null,
+): boolean {
+  return current !== next;
+}
+
 function toUtc(dateStr: string): Date {
   return new Date(`${dateStr}T00:00:00.000Z`);
 }
