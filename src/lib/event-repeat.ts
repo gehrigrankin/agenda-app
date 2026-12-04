@@ -115,6 +115,16 @@ export function parseOccurrenceId(id: string): { seriesId: string; date: string 
   return { seriesId: id.slice(0, i), date: id.slice(i + 1) };
 }
 
+/**
+ * Default delete scope for an id the calendar lists. List tools expand a
+ * repeating series into one id per day (`series@YYYY-MM-DD`); deleting that
+ * listed id must skip only that day. A one-off (no `@day`) still deletes the
+ * whole event. Callers that mean to wipe the series pass `all` explicitly.
+ */
+export function defaultDeleteScope(id: string): "one" | "all" {
+  return parseOccurrenceId(id).date !== null ? "one" : "all";
+}
+
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",

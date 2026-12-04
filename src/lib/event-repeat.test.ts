@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  defaultDeleteScope,
   isEventRepeat,
   occurrenceId,
   occurrenceStarts,
@@ -78,6 +79,11 @@ describe("occurrence ids", () => {
     const id = occurrenceId("abc", TUE);
     expect(parseOccurrenceId(id)).toEqual({ seriesId: "abc", date: TUE });
     expect(parseOccurrenceId("abc")).toEqual({ seriesId: "abc", date: null });
+  });
+
+  it("defaults listed occurrence ids to deleting just that day", () => {
+    expect(defaultDeleteScope(occurrenceId("abc", TUE))).toBe("one");
+    expect(defaultDeleteScope("abc")).toBe("all");
   });
 });
 

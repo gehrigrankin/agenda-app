@@ -3,6 +3,7 @@ import "server-only";
 import type { SerializedEditorState } from "lexical";
 
 import { localDateString, localDayBounds } from "@/lib/dates";
+import { defaultDeleteScope } from "@/lib/event-repeat";
 import {
   blocksToMarkdown,
   docToMarkdown,
@@ -1623,12 +1624,28 @@ export const MCP_TOOLS: McpTool[] = [
   {
     name: "calendar_delete_event",
     description:
-      "Permanently delete an event the user created in this app. Not recoverable — there is no trash for events. Only works on `manualEvents` ids from calendar_list_day or calendar_list_range; events from the subscribed feed cannot be deleted here at all, and the way to silence one of those is calendar_decline_meeting.",
-    inputSchema: OBJ({ id: S("The manual event's id.") }, ["id"]),
+      "Permanently delete an event the user created in this app. Not recoverable — there is no trash for events. List tools return one id per occurrence of a repeating event (`seriesId@YYYY-MM-DD`); deleting that listed id skips only that day unless you pass scope 'all' to remove the whole series. A one-off (id with no @day) always deletes the event. Only works on `manualEvents` ids from calendar_list_day or calendar_list_range; events from the subscribed feed cannot be deleted here at all, and the way to silence one of those is calendar_decline_meeting.",
+    inputSchema: OBJ(
+      {
+        id: S("The manual event's id, from calendar_list_day or calendar_list_range."),
+        scope: {
+          type: "string",
+          enum: ["one", "all"],
+          description:
+            "For a repeating occurrence, 'one' (the default) skips just that day; 'all' deletes the whole series. A one-off event is deleted either way.",
+        },
+      },
+      ["id"],
+    ),
     handler: async (ownerId, args) => {
       const id = requireStr(args, "id");
-      await eventsRepo.deleteEvent(ownerId, id);
-      return { id, deleted: true };
+      const raw = str(args, "scope");
+      if (raw !== undefined && raw !== "one" && raw !== "all") {
+        throw new Error("scope must be 'one' or 'all'");
+      }
+      const scope = raw === "one" || raw === "all" ? raw : defaultDeleteScope(id);
+      await eventsRepo.deleteEvent(ownerId, id, scope);
+      return { id, deleted: true, scope };
     },
   },
   {
