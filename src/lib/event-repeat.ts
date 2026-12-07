@@ -48,6 +48,20 @@ function diffDays(a: string, b: string): number {
   return Math.round((toUtc(b).getTime() - toUtc(a).getTime()) / 86_400_000);
 }
 
+/**
+ * Skip dates are occurrence start days. Moving the series (every occurrence
+ * shifts by the same number of days) must move the exceptions with it —
+ * otherwise a deleted Monday comes back as a Tuesday when standup moves.
+ */
+export function shiftSkipDates(
+  skip: readonly string[] | null | undefined,
+  deltaDays: number,
+): string[] | null {
+  if (skip == null) return null;
+  if (deltaDays === 0) return [...skip];
+  return skip.map((day) => addDays(day, deltaDays));
+}
+
 /** Does a series anchored on `anchor` have an occurrence starting `date`? */
 export function repeatsOn(anchor: string, repeat: EventRepeat, date: string): boolean {
   if (date < anchor) return false;

@@ -9,6 +9,7 @@ import {
   occurrenceId,
   occurrenceStarts,
   parseOccurrenceId,
+  shiftSkipDates,
   type EventRepeat,
 } from "@/lib/event-repeat";
 
@@ -281,7 +282,13 @@ export async function updateEvent(
   }
   if (patch.localDate !== undefined) {
     assertDate(patch.localDate);
+    const delta = daysBetween(current.localDate, patch.localDate);
     set.localDate = patch.localDate;
+    // Deleted occurrences are stored as start days. Keep them on the same
+    // relative week/position when the series itself moves.
+    if (delta !== 0) {
+      set.skipDates = shiftSkipDates(current.skipDates, delta);
+    }
     if (current.endLocalDate !== null) {
       const span =
         (Date.parse(`${current.endLocalDate}T00:00:00Z`) -

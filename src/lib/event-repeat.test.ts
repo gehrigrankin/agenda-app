@@ -7,6 +7,7 @@ import {
   parseOccurrenceId,
   repeatLabel,
   repeatsOn,
+  shiftSkipDates,
 } from "./event-repeat";
 
 // 2026-10-20 is a Tuesday.
@@ -97,5 +98,31 @@ describe("isEventRepeat", () => {
     expect(isEventRepeat("weekly")).toBe(true);
     expect(isEventRepeat("hourly")).toBe(false);
     expect(isEventRepeat(null)).toBe(false);
+  });
+});
+
+describe("shiftSkipDates", () => {
+  it("moves each skipped day by the same delta as the series", () => {
+    expect(shiftSkipDates(["2026-10-27"], 1)).toEqual(["2026-10-28"]);
+    expect(shiftSkipDates(["2026-10-27", "2026-11-03"], -7)).toEqual([
+      "2026-10-20",
+      "2026-10-27",
+    ]);
+  });
+
+  it("leaves a missing or zero-delta list alone", () => {
+    expect(shiftSkipDates(null, 1)).toBeNull();
+    expect(shiftSkipDates(["2026-10-27"], 0)).toEqual(["2026-10-27"]);
+  });
+
+  it("keeps a deleted weekly occurrence deleted after the series changes weekday", () => {
+    // Tuesday series; "this one" deleted on 2026-10-27. Moving every
+    // occurrence to Wednesday must skip 2026-10-28, not resurrect 10-27's week.
+    const skip = shiftSkipDates(["2026-10-27"], 1);
+    expect(
+      occurrenceStarts("2026-10-21", "weekly", "2026-10-01", "2026-11-10", {
+        skip,
+      }),
+    ).toEqual(["2026-10-21", "2026-11-04"]);
   });
 });
