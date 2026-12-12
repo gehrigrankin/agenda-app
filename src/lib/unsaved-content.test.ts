@@ -40,4 +40,59 @@ describe("unsaved content recovery", () => {
     expect(readUnsavedStash("note-1")).toBeNull();
     expect(readUnsavedStash("card.note-1.anchor-1")).not.toBeNull();
   });
+
+  it("keeps the latest failed attempt for a note", () => {
+    const later = {
+      root: {
+        type: "root",
+        version: 1,
+        children: [{ type: "paragraph", children: [] }],
+      },
+    } as unknown as SerializedEditorState;
+
+    writeUnsavedStash("note-1", content);
+    writeUnsavedStash("note-1", later);
+
+    expect(readUnsavedStash("note-1")?.content).toEqual(later);
+  });
+
+  it("treats corrupt or partial storage data as no recovery", () => {
+    values.set("agenda.unsaved.note-1", '{"at":1700000000000,"content":{');
+    expect(readUnsavedStash("note-1")).toBeNull();
+
+    values.set("agenda.unsaved.note-1", JSON.stringify({ at: Date.now() }));
+    expect(readUnsavedStash("note-1")).toBeNull();
+
+    values.set(
+      "agenda.unsaved.note-1",
+      JSON.stringify({ at: "not-a-number", content }),
+    );
+    expect(readUnsavedStash("note-1")).toBeNull();
+  });
+
+  it("does not throw when storage quota blocks a recovery write", () => {
+    vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
+    });
+
+    expect(() => writeUnsavedStash("note-1", content)).not.toThrow();
+    expect(readUnsavedStash("note-1")).toBeNull();
+  });
+
+  it("does not throw when private-mode storage blocks a read", () => {
+    vi.spyOn(localStorage, "getItem").mockImplementation(() => {
+      throw new DOMException("Access denied", "SecurityError");
+    });
+
+    expect(readUnsavedStash("note-1")).toBeNull();
+  });
+
+  it("does not throw when storage blocks clearing a recovery", () => {
+    writeUnsavedStash("note-1", content);
+    vi.spyOn(localStorage, "removeItem").mockImplementation(() => {
+      throw new DOMException("Access denied", "SecurityError");
+    });
+
+    expect(() => clearUnsavedStash("note-1")).not.toThrow();
+  });
 });
