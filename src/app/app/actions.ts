@@ -31,6 +31,7 @@ import * as bubblesRepo from "@/server/bubbles";
 // server/calendar.ts — same split /app/calendar's actions make.
 import * as eventsRepo from "@/server/events";
 import * as noteLogsRepo from "@/server/note-logs";
+import { getDailyNoteWithCarry } from "@/server/daily-bullets";
 import {
   appendBlocksToNoteContent,
   saveCardSection,
@@ -153,9 +154,13 @@ export async function getOrCreateTodayNoteAction(dateStr: string): Promise<{
   title: string;
   content: SerializedEditorState | null;
   contentRevision: number;
+  carriedBulletCount: number;
 }> {
   const ownerId = await requireOwnerId();
-  const note = await notesRepo.getOrCreateDailyNote(ownerId, dateStr);
+  const { note, carriedBulletCount } = await getDailyNoteWithCarry(
+    ownerId,
+    dateStr,
+  );
   // No revalidate: the daily editor is mounted when this runs, and refreshing
   // the layout mid-edit risks remounting it. Lists that show dailies read
   // fresh data on their own navigations.
@@ -164,6 +169,7 @@ export async function getOrCreateTodayNoteAction(dateStr: string): Promise<{
     title: note.title,
     content: (note.content as SerializedEditorState | null) ?? null,
     contentRevision: note.contentRevision,
+    carriedBulletCount,
   };
 }
 
@@ -173,6 +179,7 @@ export async function getDailyNoteAction(dateStr: string): Promise<{
   title: string;
   content: SerializedEditorState | null;
   contentRevision: number;
+  carriedBulletCount: number;
 } | null> {
   const ownerId = await requireOwnerId();
   const note = await notesRepo.getDailyNote(ownerId, dateStr);
@@ -182,6 +189,7 @@ export async function getDailyNoteAction(dateStr: string): Promise<{
     title: note.title,
     content: (note.content as SerializedEditorState | null) ?? null,
     contentRevision: note.contentRevision,
+    carriedBulletCount: 0,
   };
 }
 
@@ -192,6 +200,7 @@ export type DailyNoteWindowResult = Array<{
     title: string;
     content: SerializedEditorState | null;
     contentRevision: number;
+    carriedBulletCount: number;
   };
 }>;
 
@@ -212,6 +221,13 @@ export async function getDailyNoteWindowAction(
     throw new Error("Invalid daily-note window");
   }
   const ownerId = await requireOwnerId();
+  // The active day can arrive through the window request before the focused
+  // request. Ensure its carry-forward is complete before reading the range so
+  // the two responses cannot disagree about today's leading bullets.
+  const ensuredToday =
+    todayStr >= startStr && todayStr <= endStr
+      ? await getDailyNoteWithCarry(ownerId, todayStr)
+      : null;
   const rows = await notesRepo.listDailyNotesBetween(ownerId, startStr, endStr);
   const byDate = new Map(
     rows.flatMap((row) =>
@@ -235,6 +251,8 @@ export async function getDailyNoteWindowAction(
         title: note.title,
         content: (note.content as SerializedEditorState | null) ?? null,
         contentRevision: note.contentRevision,
+        carriedBulletCount:
+          date === todayStr ? (ensuredToday?.carriedBulletCount ?? 0) : 0,
       },
     }));
 }

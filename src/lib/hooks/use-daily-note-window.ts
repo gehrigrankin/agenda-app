@@ -31,6 +31,7 @@ export type DailyNote = {
   title: string;
   content: SerializedEditorState | null;
   contentRevision: number;
+  carriedBulletCount?: number;
 };
 
 /** `undefined` = loading; `null` = fetched and no note exists. */

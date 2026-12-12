@@ -22,6 +22,7 @@ import {
 import { $createTimedParagraphNode } from "@/components/editor/nodes/TimedParagraphNode";
 import { NoteTaskContext } from "@/components/editor/nodes/TaskNode";
 import { DailyStack } from "@/components/home/DailyStack";
+import { DailyCarryoverCard } from "@/components/home/DailyCarryoverCard";
 import { DayPager } from "@/components/home/DayPager";
 import { DayTimelineButton } from "@/components/home/DayTimeline";
 import {
@@ -607,6 +608,18 @@ function DailyEditor({
           that isn't saving is exactly the thing a phone must not hide. */}
       <SaveFailureBanner status={status} />
 
+      {/* The standalone page gives desktop reminders to DailyStack. The new
+          agenda embeds the note without that stack, so its note margin owns
+          the reminder at every size. */}
+      {isToday && (note.carriedBulletCount ?? 0) > 0 && (
+        <div className={`px-3 pt-3 ${embedded ? "" : "md:hidden"}`}>
+          <DailyCarryoverCard
+            dateStr={dateStr}
+            count={note.carriedBulletCount ?? 0}
+          />
+        </div>
+      )}
+
       {/* One-card interruption budget: DailyStack owns which of meeting /
           plan / week review / habits gets the single full slot; the rest
           collapse into its digest chip row. */}
@@ -614,7 +627,7 @@ function DailyEditor({
           behind the supporting day dock there instead of taking height from
           the writing surface. Desktop keeps the established interruption
           stack unchanged. Embedded (the agenda): the rail mounts the stack
-          off onPlanEligibleChange instead. */}
+          elsewhere, so the note itself shows the carry reminder above. */}
       {!embedded && (
         <div className="hidden md:contents">
           <DailyStack
@@ -622,6 +635,7 @@ function DailyEditor({
             isToday={isToday}
             noteId={note.id}
             editorRef={editorRef}
+            carriedBulletCount={note.carriedBulletCount ?? 0}
             planEligible={showPlanCard}
             onPlanInserted={() => setShowPlanCard(false)}
           />

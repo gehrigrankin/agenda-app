@@ -253,6 +253,13 @@
       "when": 1792620195189,
       "tag": "0035_event_repeat",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797116994870,
+      "tag": "0036_spotty_devos",
+      "breakpoints": true
     }
   ]
 }

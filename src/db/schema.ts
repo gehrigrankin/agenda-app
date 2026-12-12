@@ -156,6 +156,36 @@ export const notes = pgTable(
   ],
 );
 
+// One idempotent morning carry-forward per daily note. The source revision is
+// recorded so the carry is a snapshot of the prior day's open bullets, while
+// the target remains ordinary editable note content afterward.
+export const dailyBulletCarryovers = pgTable(
+  "daily_bullet_carryovers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id").notNull(),
+    sourceNoteId: uuid("source_note_id")
+      .notNull()
+      .references(() => notes.id, { onDelete: "cascade" }),
+    targetNoteId: uuid("target_note_id")
+      .notNull()
+      .references(() => notes.id, { onDelete: "cascade" }),
+    sourceRevision: integer("source_revision").notNull(),
+    bulletCount: integer("bullet_count").notNull(),
+    carriedContent: jsonb("carried_content").notNull(),
+    // Null while the winner is writing the target note. Concurrent readers
+    // wait for this revision instead of returning the pre-carry document.
+    appliedRevision: integer("applied_revision"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("daily_bullet_carryovers_owner_idx").on(t.ownerId),
+    uniqueIndex("daily_bullet_carryovers_target_uq").on(t.targetNoteId),
+  ],
+);
+
 // ---------------------------------------------------------------------------
 // tags — FLAT labels (ROADMAP item 4: bubbles are the folder system, tags are
 // "search/filter chips, no hierarchy UI"). `parentId` survives from the
