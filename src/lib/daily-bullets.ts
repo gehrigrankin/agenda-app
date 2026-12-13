@@ -73,6 +73,15 @@ function copyOpenBulletList(
 }
 
 /**
+ * Morning carry-forward is a once-per-today snapshot. Callers that create a
+ * jot for an arbitrary day must pass the client's live today; any other date
+ * skips the copy so a peek at tomorrow cannot unique-claim that jot early.
+ */
+export function isCarryTargetDate(dateStr: string, todayStr?: string): boolean {
+  return !todayStr || todayStr === dateStr;
+}
+
+/**
  * Extracts unfinished top-level bullet lists from a daily note. The returned
  * nodes are copies, so callers can safely prepend them to another document.
  * A row is finished when all of its text is crossed off; nested open bullets

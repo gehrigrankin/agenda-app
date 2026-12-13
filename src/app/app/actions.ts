@@ -31,6 +31,7 @@ import * as bubblesRepo from "@/server/bubbles";
 // server/calendar.ts — same split /app/calendar's actions make.
 import * as eventsRepo from "@/server/events";
 import * as noteLogsRepo from "@/server/note-logs";
+import { isCarryTargetDate } from "@/lib/daily-bullets";
 import { getDailyNoteWithCarry } from "@/server/daily-bullets";
 import {
   appendBlocksToNoteContent,
@@ -143,13 +144,22 @@ export async function searchAction(query: string): Promise<{
 }
 
 /**
- * Get-or-create the daily jot for the user's LOCAL date (YYYY-MM-DD, supplied
- * by the client — the server can't know the user's timezone). Returns just
- * what the editor needs.
+ * Get-or-create the daily jot for a LOCAL date (YYYY-MM-DD, supplied by the
+ * client — the server can't know the user's timezone). Returns just what the
+ * editor needs.
+ *
+ * Morning carry-forward copies yesterday's open bullets into *today* once.
+ * Pass the client's live `todayStr` whenever `dateStr` might be another day
+ * (the empty-day "start a note" button). Carrying into tomorrow unique-claims
+ * that jot early and skips the real morning snapshot; carrying into a past
+ * day silently fills a blank historical note with another day's lists.
  */
 const DAILY_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export async function getOrCreateTodayNoteAction(dateStr: string): Promise<{
+export async function getOrCreateTodayNoteAction(
+  dateStr: string,
+  todayStr?: string,
+): Promise<{
   id: string;
   title: string;
   content: SerializedEditorState | null;
@@ -157,6 +167,16 @@ export async function getOrCreateTodayNoteAction(dateStr: string): Promise<{
   carriedBulletCount: number;
 }> {
   const ownerId = await requireOwnerId();
+  if (!isCarryTargetDate(dateStr, todayStr)) {
+    const note = await notesRepo.getOrCreateDailyNote(ownerId, dateStr);
+    return {
+      id: note.id,
+      title: note.title,
+      content: (note.content as SerializedEditorState | null) ?? null,
+      contentRevision: note.contentRevision,
+      carriedBulletCount: 0,
+    };
+  }
   const { note, carriedBulletCount } = await getDailyNoteWithCarry(
     ownerId,
     dateStr,

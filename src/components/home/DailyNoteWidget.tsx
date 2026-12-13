@@ -161,7 +161,7 @@ export function DailyNoteWidget({
   const createForDay = () => {
     if (!dateStr || creating) return;
     setCreating(true);
-    getOrCreateTodayNoteAction(dateStr)
+    getOrCreateTodayNoteAction(dateStr, localDateString())
       .then((n) => onNoteCreated(dateStr, n))
       .catch((err) => console.error("[daily] create failed:", err))
       .finally(() => setCreating(false));

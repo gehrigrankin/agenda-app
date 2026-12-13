@@ -125,6 +125,34 @@ describe("getDailyNoteWithCarry", () => {
     expect(saveNoteContent).toHaveBeenCalledTimes(1);
   });
 
+  it("does not prepend again after a conflict if the carried prefix already landed", async () => {
+    vi.mocked(carryoversRepo.claimDailyBulletCarryover).mockResolvedValue(
+      claim as never,
+    );
+    vi.mocked(saveNoteContent).mockResolvedValue({
+      ok: false,
+      failure: {
+        kind: "conflict",
+        message: "conflict",
+        needsReload: true,
+        retryable: false,
+      },
+    });
+    vi.mocked(notesRepo.getNote).mockResolvedValue(appliedTarget as never);
+    vi.mocked(
+      carryoversRepo.markDailyBulletCarryoverApplied,
+    ).mockResolvedValue(undefined);
+
+    await expect(
+      getDailyNoteWithCarry("owner", "2026-08-17"),
+    ).resolves.toEqual({ note: appliedTarget, carriedBulletCount: 1 });
+
+    expect(saveNoteContent).toHaveBeenCalledTimes(1);
+    expect(
+      carryoversRepo.markDailyBulletCarryoverApplied,
+    ).toHaveBeenCalledWith(claim.id, appliedTarget.contentRevision);
+  });
+
   it("waits for a concurrent winner instead of returning stale target content", async () => {
     vi.mocked(carryoversRepo.claimDailyBulletCarryover).mockResolvedValue(null);
     vi.mocked(carryoversRepo.getDailyBulletCarryover)

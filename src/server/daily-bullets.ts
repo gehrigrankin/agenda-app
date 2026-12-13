@@ -16,8 +16,13 @@ import { saveNoteContent } from "./note-content";
 import * as notesRepo from "./notes";
 
 const CARRY_ATTEMPTS = 3;
-const CLAIM_WAIT_ATTEMPTS = 10;
-const CLAIM_WAIT_MS = 50;
+// saveNoteContent is several Neon round-trips (CAS + task/link/log
+// reconcile). Two tabs opening Today race the unique claim; 500ms was
+// shorter than a cold save, so the loser threw and the daily window never
+// painted. Wait long enough for a slow write, then return the live note
+// rather than failing the day's load.
+const CLAIM_WAIT_ATTEMPTS = 40;
+const CLAIM_WAIT_MS = 250;
 const STALE_CLAIM_MS = 30_000;
 
 export type DailyNoteWithCarry = {
@@ -82,7 +87,37 @@ async function resolveExistingClaim(
     await pause(CLAIM_WAIT_MS);
   }
 
-  throw new Error("Daily bullet carry-forward is still in progress");
+  // Still in progress after the wait. Returning the live note lets Today
+  // render; a reload picks up the bullets once the winner finishes. Throwing
+  // here left a second tab on a permanent skeleton.
+  const timedOut = await carryoversRepo.getDailyBulletCarryover(
+    ownerId,
+    targetId,
+  );
+  const timedOutNote = await notesRepo.getNote(ownerId, targetId);
+  if (!timedOutNote) {
+    throw new Error("Daily note disappeared during carry-forward");
+  }
+  if (!timedOut) return null;
+  if (
+    timedOut.appliedRevision !== null &&
+    timedOutNote.contentRevision >= timedOut.appliedRevision
+  ) {
+    return { note: timedOutNote, carriedBulletCount: timedOut.bulletCount };
+  }
+  if (
+    hasDailyBulletPrefix(
+      timedOutNote.content as SerializedEditorState | null,
+      timedOut.carriedContent as DailyBulletBlock[],
+    )
+  ) {
+    await carryoversRepo.markDailyBulletCarryoverApplied(
+      timedOut.id,
+      timedOutNote.contentRevision,
+    );
+    return { note: timedOutNote, carriedBulletCount: timedOut.bulletCount };
+  }
+  return { note: timedOutNote, carriedBulletCount: 0 };
 }
 
 /**
@@ -123,6 +158,21 @@ export async function getDailyNoteWithCarry(
   try {
     let current = target;
     for (let attempt = 0; attempt < CARRY_ATTEMPTS; attempt += 1) {
+      // A concurrent winner (or our own in-flight save) may already have
+      // prepended. Retrying blindly would duplicate yesterday's lists.
+      if (
+        hasDailyBulletPrefix(
+          current.content as SerializedEditorState | null,
+          blocks,
+        )
+      ) {
+        contentApplied = true;
+        await carryoversRepo.markDailyBulletCarryoverApplied(
+          claim.id,
+          current.contentRevision,
+        );
+        return { note: current, carriedBulletCount: bulletCount };
+      }
       const next = prependDailyBullets(
         current.content as SerializedEditorState | null,
         blocks,

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   countDailyBullets,
   hasDailyBulletPrefix,
+  isCarryTargetDate,
   openDailyBulletLists,
   prependDailyBullets,
 } from "./daily-bullets";
@@ -45,6 +46,13 @@ const doc = (...children: object[]) => ({
 });
 
 describe("daily bullet carry-forward", () => {
+  it("carries only into the client's live today", () => {
+    expect(isCarryTargetDate("2026-12-13")).toBe(true);
+    expect(isCarryTargetDate("2026-12-13", "2026-12-13")).toBe(true);
+    expect(isCarryTargetDate("2026-12-14", "2026-12-13")).toBe(false);
+    expect(isCarryTargetDate("2026-12-12", "2026-12-13")).toBe(false);
+  });
+
   it("keeps open bullets and drops crossed-off bullets", () => {
     const blocks = openDailyBulletLists(
       doc(list(item("keep"), item("done", 4))) as never,
