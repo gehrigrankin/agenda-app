@@ -12,13 +12,17 @@ import { addDays } from "@/lib/dates";
 import {
   dailyWindowValues,
   DAY_WINDOW,
+  shouldInvalidateCachedDay,
   windowDates,
 } from "@/lib/daily-note-window";
 import {
   indexedDbViewCache,
   viewCacheKey,
 } from "@/lib/indexeddb-cache";
-import { NOTE_CONTENT_EXTERNALLY_CHANGED } from "@/lib/live-note-append";
+import {
+  adoptExternalContentRevision,
+  NOTE_CONTENT_EXTERNALLY_CHANGED,
+} from "@/lib/live-note-append";
 
 /**
  * Daily notes around the viewed day. The active day gets the first request;
@@ -174,22 +178,40 @@ export function useDailyNoteWindow(
     [cacheKey],
   );
 
-  // A selection-toolbar move writes the target day on the server. The
-  // prefetch copy is now stale; serving it on the next flip would remount
-  // the pre-move document and autosave it over the landing.
+  // A selection-toolbar move writes the target day on the server. Prefetch
+  // copies are now stale; serving one on the next flip would remount the
+  // pre-move document and autosave it over the landing. The open day stays:
+  // its live editor already received the blocks, and dropping the cache row
+  // unmounts that editor with no refetch — unsaved keystrokes vanish and the
+  // Notes pane sits on the loading skeleton until the user changes days.
   useEffect(() => {
     const onExternal = (e: Event) => {
-      const noteId = (e as CustomEvent<{ noteId?: string }>).detail?.noteId;
-      if (!noteId) return;
+      const detail = (e as CustomEvent<{ noteId?: string; contentRevision?: number }>)
+        .detail;
+      const noteId = detail?.noteId;
+      if (!noteId || !detail) return;
       for (const [dateStr, note] of cacheRef.current) {
-        if (note?.id === noteId) invalidate(dateStr);
+        if (note?.id !== noteId) continue;
+        if (!shouldInvalidateCachedDay(dateStr, viewed)) {
+          locallyChanged.current.add(dateStr);
+          const nextRevision = adoptExternalContentRevision(
+            note.contentRevision,
+            detail.contentRevision,
+          );
+          if (nextRevision !== note.contentRevision) {
+            note.contentRevision = nextRevision;
+            persist(dateStr, note);
+          }
+          continue;
+        }
+        invalidate(dateStr);
       }
     };
     window.addEventListener(NOTE_CONTENT_EXTERNALLY_CHANGED, onExternal);
     return () => {
       window.removeEventListener(NOTE_CONTENT_EXTERNALLY_CHANGED, onExternal);
     };
-  }, [invalidate]);
+  }, [invalidate, persist, viewed]);
 
   return { get, put, snapshot, invalidate };
 }

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { dailyWindowValues, windowDates } from "../daily-note-window";
+import {
+  dailyWindowValues,
+  shouldInvalidateCachedDay,
+  windowDates,
+} from "../daily-note-window";
 
 describe("windowDates", () => {
   it("returns a centered fifteen-day window nearest-first across months", () => {
@@ -15,6 +19,16 @@ describe("windowDates", () => {
     ]);
     expect(dates.at(-2)).toBe("2026-02-22");
     expect(dates.at(-1)).toBe("2026-03-08");
+  });
+});
+
+describe("shouldInvalidateCachedDay", () => {
+  it("keeps the open day so a toolbar move cannot unmount its editor", () => {
+    expect(shouldInvalidateCachedDay("2026-12-14", "2026-12-14")).toBe(false);
+  });
+
+  it("drops a prefetch neighbor so a later flip refetches the landing", () => {
+    expect(shouldInvalidateCachedDay("2026-12-15", "2026-12-14")).toBe(true);
   });
 });
 

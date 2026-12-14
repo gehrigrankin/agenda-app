@@ -13,6 +13,10 @@ import {
 import { SaveRejected } from "@/lib/save-failure";
 import { saveNoteContentRequest } from "@/lib/note-content-transport";
 import {
+  adoptExternalContentRevision,
+  NOTE_CONTENT_EXTERNALLY_CHANGED,
+} from "@/lib/live-note-append";
+import {
   clearUnsavedStash,
   writeUnsavedStash,
 } from "@/lib/unsaved-content";
@@ -141,6 +145,25 @@ export function useNoteAutosave(
     window.addEventListener("pagehide", flushAll);
     return () => window.removeEventListener("pagehide", flushAll);
   }, [saveTitle, saveContent]);
+
+  // Toolbar moves (and other appenders) write the server first, then splice
+  // the same blocks into this editor. Adopt their revision so the next
+  // autosave is not a 409 against a document we already show.
+  useEffect(() => {
+    const onExternal = (e: Event) => {
+      const detail = (e as CustomEvent<{ noteId?: string; contentRevision?: number }>)
+        .detail;
+      if (detail?.noteId !== noteId) return;
+      contentRevisionRef.current = adoptExternalContentRevision(
+        contentRevisionRef.current,
+        detail.contentRevision,
+      );
+    };
+    window.addEventListener(NOTE_CONTENT_EXTERNALLY_CHANGED, onExternal);
+    return () => {
+      window.removeEventListener(NOTE_CONTENT_EXTERNALLY_CHANGED, onExternal);
+    };
+  }, [noteId]);
 
   const onTitleChange = useCallback(
     (next: string) => {

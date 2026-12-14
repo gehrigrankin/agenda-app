@@ -613,7 +613,7 @@ export async function pruneCardAnchorAction(
 export async function moveBlocksToNoteAction(
   targetNoteId: string,
   blocks: unknown[],
-): Promise<void> {
+): Promise<{ revision: number } | void> {
   const ownerId = await requireOwnerId();
   if (!Array.isArray(blocks) || blocks.length === 0) return;
   const saved = await appendBlocksToNoteContent(
@@ -624,6 +624,7 @@ export async function moveBlocksToNoteAction(
   if (!saved.ok) {
     throw new Error(saved.failure.message);
   }
+  return { revision: saved.revision };
 }
 
 /** Logs written onto this note — the Logs panel. */

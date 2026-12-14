@@ -7,10 +7,29 @@ import { docFromBlocks } from "./lexical-build";
  * moves. A move writes the target note on the server, then (if that note has
  * a mounted editor) appends the same blocks into it so a later autosave of
  * the pre-move document cannot overwrite the landing. Daily-window caches
- * listen for `NOTE_CONTENT_EXTERNALLY_CHANGED` and drop the stale day.
+ * listen for `NOTE_CONTENT_EXTERNALLY_CHANGED` and drop prefetch copies of
+ * other days; the open day keeps its editor and adopts the new revision.
  */
 
 export const NOTE_CONTENT_EXTERNALLY_CHANGED = "agenda:note-content-externally-changed";
+
+export type ExternalNoteContentChange = {
+  noteId: string;
+  contentRevision?: number;
+};
+
+/**
+ * An external writer (toolbar move, append) already saved at `incoming`.
+ * Autosave must adopt that revision so the next keystroke does not 409
+ * against a document the live editor already contains.
+ */
+export function adoptExternalContentRevision(
+  current: number,
+  incoming: number | undefined,
+): number {
+  if (typeof incoming !== "number" || incoming <= current) return current;
+  return incoming;
+}
 
 type AppendHandler = (blocks: unknown[]) => void;
 
@@ -35,10 +54,15 @@ export function appendToLiveNote(noteId: string, blocks: unknown[]): boolean {
   return true;
 }
 
-export function notifyNoteContentChanged(noteId: string): void {
+export function notifyNoteContentChanged(
+  noteId: string,
+  contentRevision?: number,
+): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(
-    new CustomEvent(NOTE_CONTENT_EXTERNALLY_CHANGED, { detail: { noteId } }),
+    new CustomEvent(NOTE_CONTENT_EXTERNALLY_CHANGED, {
+      detail: { noteId, contentRevision } satisfies ExternalNoteContentChange,
+    }),
   );
 }
 

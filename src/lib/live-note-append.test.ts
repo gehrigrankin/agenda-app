@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { docFromBlocks, paragraph } from "./lexical-build";
 import {
+  adoptExternalContentRevision,
   appendBlocksToSerializedState,
   appendToLiveNote,
   registerLiveNoteAppender,
@@ -38,6 +39,18 @@ describe("appendBlocksToSerializedState", () => {
     const block = paragraph("recovered");
     const next = appendBlocksToSerializedState(broken, [block]);
     expect(next.root.children).toEqual([block]);
+  });
+});
+
+describe("adoptExternalContentRevision", () => {
+  it("advances to a newer revision from an external writer", () => {
+    expect(adoptExternalContentRevision(3, 4)).toBe(4);
+  });
+
+  it("ignores a missing or older revision so an in-flight save is not rewound", () => {
+    expect(adoptExternalContentRevision(5, undefined)).toBe(5);
+    expect(adoptExternalContentRevision(5, 5)).toBe(5);
+    expect(adoptExternalContentRevision(5, 4)).toBe(5);
   });
 });
 

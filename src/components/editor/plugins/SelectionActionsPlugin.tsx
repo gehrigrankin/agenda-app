@@ -373,13 +373,14 @@ export function SelectionActionsPlugin() {
       try {
         const targetNoteId = await resolveTargetNoteId();
         if (!targetNoteId) return;
-        await moveBlocksToNoteAction(targetNoteId, move.blocks);
+        const landed = await moveBlocksToNoteAction(targetNoteId, move.blocks);
         // A live editor still holds the pre-move document. If it autosaves
         // that copy after this write, the landing is overwritten. Append
         // into it so the next save includes the moved blocks. Always notify
-        // caches (today's prefetch window) so a remount refetches.
+        // caches (today's prefetch window) so a remount refetches — except
+        // the open day, which keeps its editor and adopts `revision`.
         appendToLiveNote(targetNoteId, move.blocks);
-        notifyNoteContentChanged(targetNoteId);
+        notifyNoteContentChanged(targetNoteId, landed?.revision);
         editor.update(() => {
           for (let i = move.cutKeys.length - 1; i >= 0; i--) {
             const node = $getNodeByKey(move.cutKeys[i]);

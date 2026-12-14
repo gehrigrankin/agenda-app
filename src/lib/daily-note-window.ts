@@ -11,6 +11,20 @@ export function windowDates(center: string): string[] {
   return out;
 }
 
+/**
+ * Prefetch copies of a day the user is not looking at must be dropped after
+ * an external write, or flipping onto them remounts the pre-move document and
+ * autosaves it over the landing. The currently viewed day stays: its live
+ * editor already received the blocks, and deleting the cache row unmounts
+ * that editor (loading skeleton, no refetch) and discards unsaved keystrokes.
+ */
+export function shouldInvalidateCachedDay(
+  dateStr: string,
+  viewed: string | null,
+): boolean {
+  return dateStr !== viewed;
+}
+
 /** Fill every requested date, representing absent rows as explicit nulls. */
 export function dailyWindowValues<T>(
   dates: string[],
