@@ -8,7 +8,7 @@ import type {
   SerializedEditorState,
 } from "lexical";
 import { $getRoot } from "lexical";
-import { AlignLeft, BookOpen, Columns2, Plus, Sun } from "lucide-react";
+import { AlertCircle, AlignLeft, BookOpen, Columns2, Plus, Sun } from "lucide-react";
 
 import {
   getOrCreateTodayNoteAction,
@@ -33,6 +33,12 @@ import { VoiceCaptureButton } from "@/components/voice/VoiceCapture";
 import { addDays, formatLongDate, localDateString } from "@/lib/dates";
 import type { CachedDay, DailyNote } from "@/lib/hooks/use-daily-note-window";
 import { useNoteAutosave } from "@/lib/hooks/use-note-autosave";
+import {
+  clearUnsavedStash,
+  formatStashAge,
+  readUnsavedStash,
+  type UnsavedStash,
+} from "@/lib/unsaved-content";
 
 /** Same key DailyPlanCard writes on Dismiss — literal in both files (no
  * shared constants module for a single string). */
@@ -425,6 +431,33 @@ function DailyEditor({
     note.contentRevision,
   );
 
+  // Same recovery as NoteEditor: useNoteAutosave writes a stash as soon as
+  // the jot is dirty, but DailyEditor never read it. A reload of /app then
+  // hydrated from the last acknowledged server copy and the keystrokes that
+  // only existed in the stash were gone. Never auto-apply — the copy on
+  // screen may be newer (IndexedDB snapshot / a save that landed after the
+  // stash was written).
+  const [stash, setStash] = useState<UnsavedStash | null>(null);
+  useEffect(() => {
+    setStash(readUnsavedStash(note.id));
+  }, [note.id]);
+
+  const discardStash = () => {
+    clearUnsavedStash(note.id);
+    setStash(null);
+  };
+
+  const restoreStash = () => {
+    const editor = editorRef.current;
+    if (!editor || !stash) return;
+    try {
+      editor.setEditorState(editor.parseEditorState(stash.content));
+    } catch (err) {
+      console.error("[daily] failed to restore unsaved changes:", err);
+    }
+    setStash(null);
+  };
+
   // Hand the document back to the day window as this editor goes away — which
   // is exactly when the user flips to another day. One serialization per flip,
   // not per keystroke. If the editor never registered, invalidate instead so
@@ -607,6 +640,29 @@ function DailyEditor({
       {/* Outside the header on purpose: the header is desktop-only, and a jot
           that isn't saving is exactly the thing a phone must not hide. */}
       <SaveFailureBanner status={status} />
+      {stash && (
+        <div className="flex flex-none items-center gap-2 border-b border-amber-500/25 bg-amber-500/8 px-4 py-2">
+          <AlertCircle className="h-3.5 w-3.5 flex-none text-amber-400" />
+          <span className="min-w-0 flex-1 text-[0.75rem] text-ink-300">
+            Unsaved changes from {formatStashAge(stash.at)} didn&rsquo;t reach
+            the server.
+          </span>
+          <button
+            type="button"
+            onClick={restoreStash}
+            className="flex-none rounded-md bg-amber-500/20 px-2 py-1 text-[0.6875rem] font-medium text-amber-200 hover:bg-amber-500/30"
+          >
+            Restore them
+          </button>
+          <button
+            type="button"
+            onClick={discardStash}
+            className="flex-none rounded-md px-2 py-1 text-[0.6875rem] font-medium text-ink-400 hover:bg-white/6 hover:text-ink-200"
+          >
+            Discard
+          </button>
+        </div>
+      )}
 
       {/* The standalone page gives desktop reminders to DailyStack. The new
           agenda embeds the note without that stack, so its note margin owns

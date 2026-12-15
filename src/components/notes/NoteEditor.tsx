@@ -26,6 +26,7 @@ import {
 } from "@/components/notes/NoteSurfaceContext";
 import {
   clearUnsavedStash,
+  formatStashAge,
   readUnsavedStash,
   type UnsavedStash,
 } from "@/lib/unsaved-content";
@@ -325,17 +326,6 @@ function formatEdited(iso: string): string {
     day: "numeric",
     ...(sameYear ? {} : { year: "numeric" }),
   });
-}
-
-/** "a few minutes ago" / "at 9:42 PM" — enough to recognise which edits these were. */
-function formatStashAge(at: number): string {
-  const minutes = Math.round((Date.now() - at) / 60_000);
-  if (minutes < 1) return "a moment ago";
-  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
-  return `earlier, at ${new Date(at).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  })}`;
 }
 
 /** Close the dropdown on Escape (only while it's open). */

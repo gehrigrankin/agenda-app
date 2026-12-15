@@ -41,3 +41,14 @@ export function writeUnsavedStash(
     // this is recovery insurance, not the primary save mechanism.
   }
 }
+
+/** "a few minutes ago" / "at 9:42 PM" — enough to recognise which edits these were. */
+export function formatStashAge(at: number, nowMs: number = Date.now()): string {
+  const minutes = Math.round((nowMs - at) / 60_000);
+  if (minutes < 1) return "a moment ago";
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  return `earlier, at ${new Date(at).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+  })}`;
+}

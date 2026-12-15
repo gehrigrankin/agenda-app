@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearUnsavedStash,
+  formatStashAge,
   readUnsavedStash,
   writeUnsavedStash,
 } from "./unsaved-content";
@@ -94,5 +95,25 @@ describe("unsaved content recovery", () => {
     });
 
     expect(() => clearUnsavedStash("note-1")).not.toThrow();
+  });
+
+  it("keeps daily-note recovery under the same key autosave writes", () => {
+    const dailyNoteId = "daily-note-today";
+    writeUnsavedStash(dailyNoteId, content);
+
+    expect(readUnsavedStash(dailyNoteId)?.content).toEqual(content);
+  });
+});
+
+describe("formatStashAge", () => {
+  const now = Date.parse("2026-12-15T11:00:00.000Z");
+
+  it("names a just-written stash", () => {
+    expect(formatStashAge(now - 10_000, now)).toBe("a moment ago");
+  });
+
+  it("counts minutes for recent stashes", () => {
+    expect(formatStashAge(now - 60_000, now)).toBe("1 minute ago");
+    expect(formatStashAge(now - 5 * 60_000, now)).toBe("5 minutes ago");
   });
 });
