@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { isGuestOwner, newGuestOwnerId, parseGuestOwnerId } from "./guest";
+import {
+  isGuestOwner,
+  newGuestOwnerId,
+  parseGuestOwnerId,
+  shouldRefuseGuestMerge,
+} from "./guest";
 
 describe("newGuestOwnerId", () => {
   it("mints a parseable, guest-prefixed id", () => {
@@ -48,5 +53,44 @@ describe("parseGuestOwnerId", () => {
     ]) {
       expect(parseGuestOwnerId(bad)).toBeNull();
     }
+  });
+});
+
+describe("shouldRefuseGuestMerge", () => {
+  it("allows a fresh claim into an empty account", () => {
+    expect(
+      shouldRefuseGuestMerge(
+        [true, true, true, false, false, false],
+        [false, false, false, false, false, false],
+      ),
+    ).toBe(false);
+  });
+
+  it("resumes when tables are partitioned after a half-finished claim", () => {
+    // Notes already moved to the user; tasks/bubbles still on the guest.
+    expect(
+      shouldRefuseGuestMerge(
+        [false, true, true, false, false, false],
+        [true, false, false, false, false, false],
+      ),
+    ).toBe(false);
+  });
+
+  it("finalizes when every probe table already lives on the user", () => {
+    expect(
+      shouldRefuseGuestMerge(
+        [false, false, false, false, false, false],
+        [true, true, true, false, false, false],
+      ),
+    ).toBe(false);
+  });
+
+  it("refuses when both sides occupy the same probe table", () => {
+    expect(
+      shouldRefuseGuestMerge(
+        [true, false, true, false, false, false],
+        [true, false, false, false, false, false],
+      ),
+    ).toBe(true);
   });
 });

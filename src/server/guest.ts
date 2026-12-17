@@ -3,6 +3,7 @@ import "server-only";
 import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 
 import { db } from "@/db";
+import { shouldRefuseGuestMerge } from "@/lib/guest";
 import {
   attachments,
   automationRuns,
@@ -43,8 +44,10 @@ import {
  * No transactions: the neon-http driver has none, so both the claim and the
  * purge are sequences of independent statements. Each is written to be
  * re-runnable — a claim that dies halfway leaves the cookie in place and
- * finishes on the next request, and a purge that dies halfway resumes on the
- * next cron. That is why the `guest_sessions` row is retired LAST in both.
+ * finishes on the next request (resume vs refuse is dual occupancy of a
+ * probe table, not "user is non-empty"), and a purge that dies halfway
+ * resumes on the next cron. That is why the `guest_sessions` row is
+ * retired LAST in both.
  */
 
 /** Guests untouched for this long are swept; matches `GUEST_COOKIE_MAX_AGE`. */
@@ -74,13 +77,18 @@ export type ClaimResult =
  * Re-owns every row belonging to `guestOwnerId` to `userOwnerId` — how a guest
  * keeps their work when they sign up.
  *
- * Deliberately refuses to merge into an account that already has data. Nine
- * owner-scoped unique indexes would have to be reconciled row by row
- * (`bubbles_owner_root_uq` alone guarantees a collision, since both sides have
- * a root bubble), and there is no transaction to roll back a half-merge that
- * hits one. Refusing keeps the guest's rows intact and untouched rather than
- * risking both workspaces; the case that actually matters — try the app, then
- * sign up — always lands on an empty account.
+ * Deliberately refuses to merge two independent workspaces. Owner-unique
+ * indexes (`bubbles_owner_root_uq`, `notes_owner_daily_date_idx`, …) would
+ * collide, and there is no transaction to roll back a half-merge. The
+ * try-the-app-then-sign-up path lands on an empty account and proceeds.
+ *
+ * Because neon-http has no transactions, a claim that dies after the first
+ * UPDATE leaves those rows on the user id while later tables still sit on
+ * the guest. A blunt "user is non-empty" check treated that retry as a
+ * merge and returned `target-not-empty`, after which `/app/claim` deleted
+ * the cookie and the leftover guest rows became unreachable until purge.
+ * Resume when the two sides occupy *different* probe tables; refuse only
+ * when they both have rows in the same one.
  */
 export async function claimGuestWorkspace(
   guestOwnerId: string,
@@ -100,7 +108,7 @@ export async function claimGuestWorkspace(
         { status: "target-not-empty" };
   }
 
-  if (!(await isWorkspaceEmpty(userOwnerId))) {
+  if (await wouldRefuseMerge(guestOwnerId, userOwnerId)) {
     return { status: "target-not-empty" };
   }
 
@@ -154,21 +162,45 @@ export async function claimGuestWorkspace(
 }
 
 /**
- * Whether an owner has nothing worth protecting. Checks the tables a real
- * workspace cannot avoid touching — everything else in the schema is derived
- * from a note, a task, or an explicit settings write.
+ * Tables a real workspace cannot avoid touching. Dual occupancy on any of
+ * these is "two workspaces"; a partition across them is an interrupted claim.
  */
-async function isWorkspaceEmpty(ownerId: string): Promise<boolean> {
-  const probes = [notes, tasks, bubbles, tags, people, userSettings] as const;
-  for (const table of probes) {
-    const [row] = await db
-      .select({ one: sql<number>`1` })
-      .from(table)
-      .where(eq(table.ownerId, ownerId))
-      .limit(1);
-    if (row) return false;
+const CLAIM_PROBE_TABLES = [
+  notes,
+  tasks,
+  bubbles,
+  tags,
+  people,
+  userSettings,
+] as const;
+
+async function ownerHasRow(
+  table: (typeof CLAIM_PROBE_TABLES)[number],
+  ownerId: string,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ one: sql<number>`1` })
+    .from(table)
+    .where(eq(table.ownerId, ownerId))
+    .limit(1);
+  return Boolean(row);
+}
+
+async function wouldRefuseMerge(
+  guestOwnerId: string,
+  userOwnerId: string,
+): Promise<boolean> {
+  const guestOccupied: boolean[] = [];
+  const userOccupied: boolean[] = [];
+  for (const table of CLAIM_PROBE_TABLES) {
+    const [guest, user] = await Promise.all([
+      ownerHasRow(table, guestOwnerId),
+      ownerHasRow(table, userOwnerId),
+    ]);
+    guestOccupied.push(guest);
+    userOccupied.push(user);
   }
-  return true;
+  return shouldRefuseGuestMerge(guestOccupied, userOccupied);
 }
 
 /**

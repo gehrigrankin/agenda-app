@@ -48,3 +48,26 @@ export function parseGuestOwnerId(
 ): string | null {
   return typeof raw === "string" && GUEST_ID_RE.test(raw) ? raw : null;
 }
+
+/**
+ * Whether folding a guest workspace into a signed-in account would collide
+ * owner-unique rows (two real workspaces), vs an interrupted claim that can
+ * safely resume.
+ *
+ * `guestOccupied[i]` / `userOccupied[i]` are whether each side has at least
+ * one row in the same probe table (notes, tasks, bubbles, tags, people,
+ * settings — see `CLAIM_PROBE_TABLES` in `src/server/guest.ts`). Two
+ * independent workspaces occupy the same kind of table. A claim that died
+ * mid-UPDATE partitions tables: already-moved tables live only on the user,
+ * not-yet-moved tables only on the guest.
+ */
+export function shouldRefuseGuestMerge(
+  guestOccupied: readonly boolean[],
+  userOccupied: readonly boolean[],
+): boolean {
+  const n = Math.min(guestOccupied.length, userOccupied.length);
+  for (let i = 0; i < n; i++) {
+    if (guestOccupied[i] && userOccupied[i]) return true;
+  }
+  return false;
+}
