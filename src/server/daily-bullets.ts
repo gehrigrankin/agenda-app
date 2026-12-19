@@ -119,10 +119,38 @@ export async function getDailyNoteWithCarry(
     return getDailyNoteWithCarry(ownerId, dateStr);
   }
 
+  const finishApplied = async (
+    note: NonNullable<Awaited<ReturnType<typeof notesRepo.getNote>>>,
+  ): Promise<DailyNoteWithCarry> => {
+    await carryoversRepo.markDailyBulletCarryoverApplied(
+      claim.id,
+      note.contentRevision,
+    );
+    return { note, carriedBulletCount: bulletCount };
+  };
+
+  const recoverIfApplied = async (
+    note: Awaited<ReturnType<typeof notesRepo.getNote>> | null,
+  ): Promise<DailyNoteWithCarry | null> => {
+    if (
+      !note ||
+      !hasDailyBulletPrefix(
+        note.content as SerializedEditorState | null,
+        blocks,
+      )
+    ) {
+      return null;
+    }
+    return finishApplied(note);
+  };
+
   let contentApplied = false;
   try {
     let current = target;
     for (let attempt = 0; attempt < CARRY_ATTEMPTS; attempt += 1) {
+      const already = await recoverIfApplied(current);
+      if (already) return already;
+
       const next = prependDailyBullets(
         current.content as SerializedEditorState | null,
         blocks,
@@ -148,12 +176,17 @@ export async function getDailyNoteWithCarry(
           carriedBulletCount: bulletCount,
         };
       }
-      if (saved.failure.kind !== "conflict") {
-        throw new Error(saved.failure.message);
-      }
       const refreshed = await notesRepo.getNote(ownerId, current.id);
       if (!refreshed) {
         throw new Error("Daily note disappeared during carry-forward");
+      }
+      // A lost HTTP response after COMMIT looks like a server/conflict
+      // failure while the prefix is already on the note. Treat that as
+      // success so a retry cannot prepend the same bullets twice.
+      const recovered = await recoverIfApplied(refreshed);
+      if (recovered) return recovered;
+      if (saved.failure.kind !== "conflict") {
+        throw new Error(saved.failure.message);
       }
       current = refreshed;
     }
@@ -163,6 +196,9 @@ export async function getDailyNoteWithCarry(
     // Once content landed, leave the snapshot for the recovery path above;
     // deleting it here could make a retry prepend the same bullets twice.
     if (!contentApplied) {
+      const latest = await notesRepo.getNote(ownerId, target.id).catch(() => null);
+      const recovered = await recoverIfApplied(latest);
+      if (recovered) return recovered;
       await carryoversRepo.releaseDailyBulletCarryover(claim.id);
     }
     throw error;

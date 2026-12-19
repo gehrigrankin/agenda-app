@@ -141,4 +141,82 @@ describe("getDailyNoteWithCarry", () => {
     expect(saveNoteContent).not.toHaveBeenCalled();
     expect(carryoversRepo.getDailyBulletCarryover).toHaveBeenCalledTimes(2);
   });
+
+  it("does not prepend again when a lost save response already applied the prefix", async () => {
+    vi.mocked(carryoversRepo.claimDailyBulletCarryover).mockResolvedValue(
+      claim as never,
+    );
+    vi.mocked(saveNoteContent).mockResolvedValue({
+      ok: false,
+      failure: {
+        kind: "server",
+        message: "The server couldn't save this: fetch failed",
+        needsReload: false,
+        retryable: true,
+      },
+    });
+    vi.mocked(notesRepo.getNote).mockResolvedValue(appliedTarget as never);
+
+    await expect(
+      getDailyNoteWithCarry("owner", "2026-08-17"),
+    ).resolves.toEqual({ note: appliedTarget, carriedBulletCount: 1 });
+
+    expect(saveNoteContent).toHaveBeenCalledTimes(1);
+    expect(
+      carryoversRepo.markDailyBulletCarryoverApplied,
+    ).toHaveBeenCalledWith(claim.id, 1);
+    expect(carryoversRepo.releaseDailyBulletCarryover).not.toHaveBeenCalled();
+  });
+
+  it("does not prepend again after a conflict whose refresh already has the prefix", async () => {
+    vi.mocked(carryoversRepo.claimDailyBulletCarryover).mockResolvedValue(
+      claim as never,
+    );
+    vi.mocked(saveNoteContent).mockResolvedValue({
+      ok: false,
+      failure: {
+        kind: "conflict",
+        message: "This note changed somewhere else.",
+        needsReload: true,
+        retryable: false,
+      },
+    });
+    vi.mocked(notesRepo.getNote).mockResolvedValue(appliedTarget as never);
+
+    await expect(
+      getDailyNoteWithCarry("owner", "2026-08-17"),
+    ).resolves.toEqual({ note: appliedTarget, carriedBulletCount: 1 });
+
+    expect(saveNoteContent).toHaveBeenCalledTimes(1);
+    expect(
+      carryoversRepo.markDailyBulletCarryoverApplied,
+    ).toHaveBeenCalledWith(claim.id, 1);
+    expect(carryoversRepo.releaseDailyBulletCarryover).not.toHaveBeenCalled();
+  });
+
+  it("releases the claim when a failed save did not land the prefix", async () => {
+    vi.mocked(carryoversRepo.claimDailyBulletCarryover).mockResolvedValue(
+      claim as never,
+    );
+    vi.mocked(saveNoteContent).mockResolvedValue({
+      ok: false,
+      failure: {
+        kind: "server",
+        message: "The server couldn't save this: fetch failed",
+        needsReload: false,
+        retryable: true,
+      },
+    });
+    vi.mocked(notesRepo.getNote).mockResolvedValue(target as never);
+
+    await expect(getDailyNoteWithCarry("owner", "2026-08-17")).rejects.toThrow(
+      "The server couldn't save this: fetch failed",
+    );
+
+    expect(saveNoteContent).toHaveBeenCalledTimes(1);
+    expect(carryoversRepo.markDailyBulletCarryoverApplied).not.toHaveBeenCalled();
+    expect(carryoversRepo.releaseDailyBulletCarryover).toHaveBeenCalledWith(
+      claim.id,
+    );
+  });
 });
