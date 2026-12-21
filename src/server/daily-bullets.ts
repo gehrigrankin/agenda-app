@@ -93,6 +93,7 @@ async function resolveExistingClaim(
 export async function getDailyNoteWithCarry(
   ownerId: string,
   dateStr: string,
+  claimRetries = CARRY_ATTEMPTS,
 ): Promise<DailyNoteWithCarry> {
   const target = await notesRepo.getOrCreateDailyNote(ownerId, dateStr);
   const source = await notesRepo.getDailyNote(ownerId, addDays(dateStr, -1));
@@ -116,7 +117,10 @@ export async function getDailyNoteWithCarry(
   if (!claim) {
     const existing = await resolveExistingClaim(ownerId, target.id);
     if (existing) return existing;
-    return getDailyNoteWithCarry(ownerId, dateStr);
+    if (claimRetries <= 0) {
+      throw new Error("Daily bullet carry-forward claim is blocked");
+    }
+    return getDailyNoteWithCarry(ownerId, dateStr, claimRetries - 1);
   }
 
   let contentApplied = false;

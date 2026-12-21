@@ -10,6 +10,7 @@ import {
   bubbles,
   calendarEvents,
   captureInbox,
+  dailyBulletCarryovers,
   gardenerSuggestions,
   guestSessions,
   meetingDeclines,
@@ -109,6 +110,11 @@ export async function claimGuestWorkspace(
   // parent tables adjacent to their children for readability.
   const owned = [
     notes,
+    // Unique on target_note_id globally, not (owner, target). Leaving this
+    // on the guest id makes the signed-in owner's next carry INSERT conflict
+    // while resolveExistingClaim looks up by the new owner and misses, so
+    // getDailyNoteWithCarry retries without a bound and Today never loads.
+    dailyBulletCarryovers,
     tags,
     recurringTasks,
     tasks,

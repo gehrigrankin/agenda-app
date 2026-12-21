@@ -29,17 +29,22 @@ export async function getDailyBulletCarryover(
   ownerId: string,
   targetNoteId: string,
 ): Promise<DailyBulletCarryover | null> {
+  // The unique index is on target_note_id alone. Guest claim historically
+  // skipped this table, so a leftover row may still carry the guest ownerId
+  // after the notes themselves were re-owned. Look up by the unique key, then
+  // adopt the row so later owner-scoped work sees the signed-in owner.
   const [claim] = await db
     .select()
     .from(dailyBulletCarryovers)
-    .where(
-      and(
-        eq(dailyBulletCarryovers.ownerId, ownerId),
-        eq(dailyBulletCarryovers.targetNoteId, targetNoteId),
-      ),
-    )
+    .where(eq(dailyBulletCarryovers.targetNoteId, targetNoteId))
     .limit(1);
-  return claim ?? null;
+  if (!claim) return null;
+  if (claim.ownerId === ownerId) return claim;
+  await db
+    .update(dailyBulletCarryovers)
+    .set({ ownerId })
+    .where(eq(dailyBulletCarryovers.id, claim.id));
+  return { ...claim, ownerId };
 }
 
 export async function markDailyBulletCarryoverApplied(

@@ -141,4 +141,34 @@ describe("getDailyNoteWithCarry", () => {
     expect(saveNoteContent).not.toHaveBeenCalled();
     expect(carryoversRepo.getDailyBulletCarryover).toHaveBeenCalledTimes(2);
   });
+
+  it("does not recurse forever when a target claim is invisible to this owner", async () => {
+    vi.mocked(carryoversRepo.claimDailyBulletCarryover).mockResolvedValue(null);
+    vi.mocked(carryoversRepo.getDailyBulletCarryover).mockResolvedValue(null);
+
+    await expect(getDailyNoteWithCarry("owner", "2026-08-17")).rejects.toThrow(
+      /blocked/,
+    );
+
+    expect(
+      vi.mocked(carryoversRepo.claimDailyBulletCarryover).mock.calls.length,
+    ).toBeLessThanOrEqual(4);
+    expect(saveNoteContent).not.toHaveBeenCalled();
+  });
+
+  it("recovers a leftover guest claim after the notes were re-owned", async () => {
+    vi.mocked(carryoversRepo.claimDailyBulletCarryover).mockResolvedValue(null);
+    vi.mocked(carryoversRepo.getDailyBulletCarryover).mockResolvedValue({
+      ...claim,
+      ownerId: "guest_left-behind",
+      appliedRevision: 1,
+    } as never);
+    vi.mocked(notesRepo.getNote).mockResolvedValue(appliedTarget as never);
+
+    await expect(
+      getDailyNoteWithCarry("user_after_signup", "2026-08-17"),
+    ).resolves.toEqual({ note: appliedTarget, carriedBulletCount: 1 });
+
+    expect(saveNoteContent).not.toHaveBeenCalled();
+  });
 });
