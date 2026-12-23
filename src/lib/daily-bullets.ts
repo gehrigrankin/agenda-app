@@ -13,6 +13,15 @@ export type DailyBulletBlock = {
 
 const STRIKETHROUGH_FORMAT = 4;
 
+/**
+ * The editor replaces ListItemNode with CollapsibleListItemNode, so saved
+ * daily jots persist `collapsible-listitem`. Stock `listitem` still appears
+ * in older rows and in markdown→Lexical output. Treat both as bullet rows.
+ */
+function isListItem(node: DailyBulletBlock): boolean {
+  return node.type === "listitem" || node.type === "collapsible-listitem";
+}
+
 function hasOpenText(node: DailyBulletBlock): boolean {
   if (node.type === "text") {
     const text = typeof node.text === "string" ? node.text : "";
@@ -41,7 +50,7 @@ function copyOpenBulletList(
   if (node.type !== "list" || node.listType !== "bullet") return null;
 
   const children = (node.children ?? []).flatMap((item) => {
-    if (item.type !== "listitem") return [];
+    if (!isListItem(item)) return [];
 
     const ownText = ownTextNodes(item);
     const ownChildren = (item.children ?? []).filter(
@@ -95,7 +104,7 @@ export function countDailyBullets(blocks: DailyBulletBlock[]): number {
       (block.children ?? []).reduce(
         (nestedCount, child) =>
           nestedCount +
-          (child.type === "listitem"
+          (isListItem(child)
             ? 1 +
               (child.children ?? [])
                 .filter((nested) => nested.type === "list")
